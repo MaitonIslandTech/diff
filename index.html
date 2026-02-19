@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>テキスト・ファイル差分比較ツール</title>
+    <!-- 差分計算ライブラリ (jsdiff) をCDNから読み込み -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsdiff/5.1.0/diff.min.js"></script>
+    <style>
+        body {
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+        }
+
+        /* レイアウト */
+        .container {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .box {
+            flex: 1;
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .box-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        textarea {
+            width: 100%;
+            height: 300px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            padding: 10px;
+            font-family: monospace; /* 等幅フォント */
+            font-size: 14px;
+            resize: vertical;
+            box-sizing: border-box;
+        }
+
+        input[type="file"] {
+            font-size: 0.9rem;
+        }
+
+        /* ボタン */
+        .controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1rem;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        /* 結果表示エリア */
+        #result-container {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            font-family: monospace;
+            white-space: pre-wrap; /* 改行を維持 */
+            line-height: 1.6;
+            border: 1px solid #ddd;
+        }
+
+        /* 差分の色 */
+        .added {
+            background-color: #d4edda; /* 緑 */
+            color: #155724;
+            text-decoration: none;
+        }
+
+        .removed {
+            background-color: #f8d7da; /* 赤 */
+            color: #721c24;
+            text-decoration: line-through;
+            opacity: 0.8;
+        }
+
+        .no-change {
+            color: #333;
+        }
+        
+        /* スマホ対応 */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>テキスト・ファイル差分比較ツール</h1>
+
+    <div class="container">
+        <!-- 左側（元データ） -->
+        <div class="box">
+            <div class="box-header">
+                <span>元テキスト (Left)</span>
+                <input type="file" id="fileLeft" accept=".txt,.csv,.json,.js,.html,.css,.md">
+            </div>
+            <textarea id="textLeft" placeholder="ここにテキストを貼り付け、またはファイルをアップロード"></textarea>
+        </div>
+
+        <!-- 右側（比較データ） -->
+        <div class="box">
+            <div class="box-header">
+                <span>比較テキスト (Right)</span>
+                <input type="file" id="fileRight" accept=".txt,.csv,.json,.js,.html,.css,.md">
+            </div>
+            <textarea id="textRight" placeholder="ここにテキストを貼り付け、またはファイルをアップロード"></textarea>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button onclick="compareText()">比較する</button>
+        <button onclick="clearAll()" style="background-color:#6c757d; margin-left:10px;">クリア</button>
+    </div>
+
+    <div id="result-container">ここに比較結果が表示されます...</div>
+
+    <script>
+        // ファイル読み込み処理の共通関数
+        function handleFileUpload(fileInputId, textAreaId) {
+            document.getElementById(fileInputId).addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById(textAreaId).value = e.target.result;
+                };
+                reader.readAsText(file);
+            });
+        }
+
+        // 左右のファイルアップロードを設定
+        handleFileUpload('fileLeft', 'textLeft');
+        handleFileUpload('fileRight', 'textRight');
+
+        // 比較を実行する関数
+        function compareText() {
+            const text1 = document.getElementById('textLeft').value;
+            const text2 = document.getElementById('textRight').value;
+            const resultDiv = document.getElementById('result-container');
+
+            if (!text1 && !text2) {
+                resultDiv.innerHTML = "テキストが入力されていません。";
+                return;
+            }
+
+            // jsdiffライブラリを使用して差分を計算 (文字単位ではなく行単位などで比較したい場合は diffLines 等に変更可能)
+            // ここでは汎用性の高い diffChars（文字単位）または diffWords（単語単位）を使います
+            // コードの場合は diffLines が見やすいことが多いです。今回は diffLines を採用します。
+            const diff = Diff.diffLines(text1, text2);
+
+            let html = '';
+            let hasDiff = false;
+
+            diff.forEach((part) => {
+                // part.added: 追加された部分
+                // part.removed: 削除された部分
+                // 何もない場合は変更なし
+                const colorClass = part.added ? 'added' :
+                                   part.removed ? 'removed' : 'no-change';
+                
+                // HTMLエスケープ処理（XSS対策）
+                const safeValue = escapeHtml(part.value);
+
+                // 変更箇所があればフラグを立てる（削除または追加）
+                if (part.added || part.removed) {
+                    hasDiff = true;
+                }
+
+                html += `<span class="${colorClass}">${safeValue}</span>`;
+            });
+
+            resultDiv.innerHTML = html;
+
+            if (!hasDiff && text1 === text2) {
+                 resultDiv.innerHTML = '<span style="color:green; font-weight:bold;">差分はありません。完全に一致しています。</span>';
+            }
+        }
+
+        // HTMLエスケープ用関数
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>"']/g, function(m) {
+                return {
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#039;'
+                }[m];
+            });
+        }
+
+        // クリア機能
+        function clearAll() {
+            document.getElementById('textLeft').value = '';
+            document.getElementById('textRight').value = '';
+            document.getElementById('fileLeft').value = '';
+            document.getElementById('fileRight').value = '';
+            document.getElementById('result-container').innerHTML = 'ここに比較結果が表示されます...';
+        }
+    </script>
+</body>
+</html>
